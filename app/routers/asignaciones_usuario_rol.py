@@ -23,7 +23,7 @@ from app.core.audit import log_auditoria
 router = APIRouter(prefix="/asignaciones/usuario-rol", tags=["asignaciones-usuario-rol"])
 
 
-@router.post("/", response_model=dict)
+@router.post("/")
 async def asignar_rol_a_usuario_endpoint(
     asignacion_data: AsignacionUsuarioRolCreate,
     request_id: str = Depends(dep_request_id),
@@ -31,7 +31,7 @@ async def asignar_rol_a_usuario_endpoint(
     db: Session = Depends(get_db),
     inicio: float = Depends(dep_inicio_tiempo),
 ):
-    await dep_verificar_permiso("ASIGNACION_USUARIO_CREATE", usuario, request_id)
+    await dep_verificar_permiso("ROL_ASSIGN_USER", usuario, request_id)
 
     try:
         asignacion = asignar_rol_a_usuario(db, asignacion_data.usuario_id, asignacion_data.rol_id, usuario.get("usuario_id"))
@@ -57,7 +57,7 @@ async def asignar_rol_a_usuario_endpoint(
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@router.delete("/", response_model=dict)
+@router.delete("/")
 async def remover_rol_de_usuario_endpoint(
     usuario_id: str,
     rol_id: int,
@@ -66,7 +66,7 @@ async def remover_rol_de_usuario_endpoint(
     db: Session = Depends(get_db),
     inicio: float = Depends(dep_inicio_tiempo),
 ):
-    await dep_verificar_permiso("ASIGNACION_USUARIO_DELETE", usuario, request_id)
+    await dep_verificar_permiso("ROL_ASSIGN_USER", usuario, request_id)
 
     try:
         asignacion = remover_rol_de_usuario(db, usuario_id, rol_id)
@@ -92,7 +92,7 @@ async def remover_rol_de_usuario_endpoint(
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@router.get("/usuario/{usuario_id}", response_model=dict)
+@router.get("/usuario/{usuario_id}")
 async def obtener_roles_de_usuario_endpoint(
     usuario_id: str,
     request_id: str = Depends(dep_request_id),
@@ -100,7 +100,7 @@ async def obtener_roles_de_usuario_endpoint(
     db: Session = Depends(get_db),
     inicio: float = Depends(dep_inicio_tiempo),
 ):
-    await dep_verificar_permiso("ASIGNACION_USUARIO_READ", usuario, request_id)
+    await dep_verificar_permiso("ROL_PERM_READ", usuario, request_id)
 
     roles = listar_roles_de_usuario(db, usuario_id)
     duracion = calcular_duracion_ms(inicio)
@@ -119,11 +119,24 @@ async def obtener_roles_de_usuario_endpoint(
         request_id=request_id,
         success=True,
         message="Roles del usuario obtenidos exitosamente",
-        data=[{"id": r.id, "nombre": r.nombre, "descripcion": r.descripcion} for r in roles],
+        data=[
+            {
+                "id": r.rol.id, 
+                # r.rol accede al objeto Rol relacionado mediante la relación ORM
+            # definida en AsignacionUsuarioRol como:
+            #   rol = relationship("Rol", back_populates="asignaciones_usuarios")
+            # Sin el .rol estaríamos accediendo a atributos de la asignación
+            # (que no tiene .nombre ni .descripcion), no del rol en sí.
+                "nombre": r.rol.nombre, 
+                "descripcion": r.rol.descripcion,
+                "estado": r.estado
+            } 
+            for r in roles
+            ],
     )
 
 
-@router.get("/rol/{rol_id}", response_model=dict)
+@router.get("/rol/{rol_id}")
 async def obtener_usuarios_de_rol_endpoint(
     rol_id: int,
     request_id: str = Depends(dep_request_id),
@@ -131,7 +144,7 @@ async def obtener_usuarios_de_rol_endpoint(
     db: Session = Depends(get_db),
     inicio: float = Depends(dep_inicio_tiempo),
 ):
-    await dep_verificar_permiso("ASIGNACION_USUARIO_READ", usuario, request_id)
+    await dep_verificar_permiso("ROL_PERM_READ", usuario, request_id)
 
     usuarios = obtener_usuarios_de_rol(db, rol_id)
     duracion = calcular_duracion_ms(inicio)

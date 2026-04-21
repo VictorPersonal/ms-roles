@@ -19,7 +19,7 @@ from app.core.audit import log_auditoria
 router = APIRouter(prefix="/validacion", tags=["validacion"])
 
 
-@router.get("/permiso", response_model=dict)
+@router.get("/permiso")
 async def validar_permiso_de_rol_endpoint(
     rol: str = Query(..., description="Nombre o ID del rol"),
     permiso: str = Query(..., description="Código o ID del permiso"),
@@ -54,7 +54,7 @@ async def validar_permiso_de_rol_endpoint(
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@router.get("/rol", response_model=dict)
+@router.get("/rol")
 async def verificar_existencia_rol_endpoint(
     rol: str = Query(..., description="Nombre o ID del rol"),
     request_id: str = Depends(dep_request_id),

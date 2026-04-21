@@ -127,43 +127,26 @@ async def dep_verificar_permiso(
     codigo_permiso: str,
     usuario_data:   dict,
     request_id:     str,
+    db:             Session = None,
 ) -> None:
-    """
-    Verifica que el rol del usuario tiene el permiso requerido.
-    Se llama directamente desde cada endpoint pasando el permiso específico.
+    from app.services.validacion_service import validar_permiso_de_rol
+    from app.db.session import SessionLocal
 
-    Uso en un router:
-        await dep_verificar_permiso("ROL_CREATE", usuario, request_id)
-    """
     rol = usuario_data.get("rol")
     if not rol:
         raise SinPermiso("No se pudo determinar el rol del usuario.")
 
+    _db = db or SessionLocal()
     try:
-        async with httpx.AsyncClient(
-            timeout=settings.timeout_ms_autenticacion / 1000
-        ) as client:
-            respuesta = await client.get(
-                f"http://localhost:{settings.app_port}/api/v1/roles/validate-permission",
-                params={"rol": rol, "permiso": codigo_permiso},
-                headers={"X-Request-ID": request_id},
-            )
+        autorizado = validar_permiso_de_rol(_db, rol, codigo_permiso)
+    finally:
+        if not db:
+            _db.close()
 
-        data = respuesta.json()
-        autorizado = data.get("data", {}).get("autorizado", False)
-
-        if not autorizado:
-            raise SinPermiso(
-                f"El rol '{rol}' no tiene el permiso '{codigo_permiso}'."
-            )
-
-    except SinPermiso:
-        raise
-    except Exception:
+    if not autorizado:
         raise SinPermiso(
-            "No se pudo verificar el permiso. Acceso denegado por precaución."
+            f"El rol '{rol}' no tiene el permiso '{codigo_permiso}'."
         )
-
 
 # ── 6. Medición de tiempo — para duracion_ms en auditoría ────────────────────
 

@@ -16,7 +16,7 @@ from app.core.audit import log_auditoria
 router = APIRouter(prefix="/seed", tags=["seed"])
 
 
-@router.post("/", response_model=dict)
+@router.post("/")
 async def cargar_datos_semilla_endpoint(
     request_id: str = Depends(dep_request_id),
     usuario: dict = Depends(dep_usuario_activo),

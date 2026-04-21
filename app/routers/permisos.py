@@ -1,6 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
-from typing import List
 
 from app.dependencies import (
     dep_request_id,
@@ -19,13 +18,13 @@ from app.services.permiso_service import (
     eliminar_permiso,
 )
 from app.schemas.permiso import PermisoCreate, PermisoUpdate, PermisoResponse
-from app.core.response import build_response
+from app.core.response import build_response, RespuestaEstandar
 from app.core.audit import log_auditoria
 
 router = APIRouter(prefix="/permisos", tags=["permisos"])
 
 
-@router.post("/", response_model=dict)
+@router.post("/", response_model=RespuestaEstandar)
 async def crear_nuevo_permiso(
     permiso_data: PermisoCreate,
     request_id: str = Depends(dep_request_id),
@@ -33,40 +32,37 @@ async def crear_nuevo_permiso(
     db: Session = Depends(get_db),
     inicio: float = Depends(dep_inicio_tiempo),
 ):
-    await dep_verificar_permiso("PERMISO_CREATE", usuario, request_id)
+    await dep_verificar_permiso("PERM_CREATE", usuario, request_id)
 
-    try:
-        permiso = crear_permiso(db, permiso_data)
-        duracion = calcular_duracion_ms(inicio)
+    permiso = crear_permiso(db, permiso_data)
+    duracion = calcular_duracion_ms(inicio)
 
-        await log_auditoria(
-            db=db,
-            usuario_id=usuario.get("usuario_id"),
-            accion="CREAR_PERMISO",
-            recurso=f"permiso:{permiso.id}",
-            detalles=f"Permiso '{permiso.nombre}' creado",
-            request_id=request_id,
-            duracion_ms=duracion,
-        )
+    await log_auditoria(
+        db=db,
+        usuario_id=usuario.get("usuario_id"),
+        accion="CREAR_PERMISO",
+        recurso=f"permiso:{permiso.id}",
+        detalles=f"Permiso '{permiso.nombre}' creado",
+        request_id=request_id,
+        duracion_ms=duracion,
+    )
 
-        return build_response(
-            request_id=request_id,
-            success=True,
-            message="Permiso creado exitosamente",
-            data=PermisoResponse.from_orm(permiso),
-        )
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+    return build_response(
+        request_id=request_id,
+        success=True,
+        message="Permiso creado exitosamente",
+        data=PermisoResponse.from_orm(permiso),
+    )
 
 
-@router.get("/", response_model=dict)
+@router.get("/", response_model=RespuestaEstandar)
 async def listar_todos_los_permisos(
     request_id: str = Depends(dep_request_id),
     usuario: dict = Depends(dep_usuario_activo),
     db: Session = Depends(get_db),
     inicio: float = Depends(dep_inicio_tiempo),
 ):
-    await dep_verificar_permiso("PERMISO_READ", usuario, request_id)
+    await dep_verificar_permiso("PERM_READ", usuario, request_id)
 
     permisos = listar_permisos(db)
     duracion = calcular_duracion_ms(inicio)
@@ -85,29 +81,28 @@ async def listar_todos_los_permisos(
         request_id=request_id,
         success=True,
         message="Permisos listados exitosamente",
-        data=[PermisoResponse.from_orm(permiso) for permiso in permisos],
+        data=[PermisoResponse.from_orm(p) for p in permisos],
     )
 
 
-@router.get("/modulo/{modulo}", response_model=dict)
+@router.get("/modulo", response_model=RespuestaEstandar)
 async def listar_permisos_por_modulo_endpoint(
-    modulo: str,
     request_id: str = Depends(dep_request_id),
     usuario: dict = Depends(dep_usuario_activo),
     db: Session = Depends(get_db),
     inicio: float = Depends(dep_inicio_tiempo),
 ):
-    await dep_verificar_permiso("PERMISO_READ", usuario, request_id)
+    await dep_verificar_permiso("PERM_READ", usuario, request_id)
 
-    permisos = listar_permisos_por_modulo(db, modulo)
+    grupos = listar_permisos_por_modulo(db)
     duracion = calcular_duracion_ms(inicio)
 
     await log_auditoria(
         db=db,
         usuario_id=usuario.get("usuario_id"),
         accion="LISTAR_PERMISOS_MODULO",
-        recurso=f"permisos:modulo:{modulo}",
-        detalles=f"{len(permisos)} permisos listados para módulo '{modulo}'",
+        recurso="permisos:modulo",
+        detalles=f"{len(grupos)} módulos listados",
         request_id=request_id,
         duracion_ms=duracion,
     )
@@ -115,12 +110,12 @@ async def listar_permisos_por_modulo_endpoint(
     return build_response(
         request_id=request_id,
         success=True,
-        message=f"Permisos del módulo '{modulo}' listados exitosamente",
-        data=[PermisoResponse.from_orm(permiso) for permiso in permisos],
+        message="Permisos agrupados por módulo listados exitosamente",
+        data=grupos,
     )
 
 
-@router.get("/{permiso_id}", response_model=dict)
+@router.get("/{permiso_id}", response_model=RespuestaEstandar)
 async def obtener_permiso(
     permiso_id: int,
     request_id: str = Depends(dep_request_id),
@@ -128,12 +123,9 @@ async def obtener_permiso(
     db: Session = Depends(get_db),
     inicio: float = Depends(dep_inicio_tiempo),
 ):
-    await dep_verificar_permiso("PERMISO_READ", usuario, request_id)
+    await dep_verificar_permiso("PERM_READ", usuario, request_id)
 
     permiso = obtener_permiso_por_id(db, permiso_id)
-    if not permiso:
-        raise HTTPException(status_code=404, detail="Permiso no encontrado")
-
     duracion = calcular_duracion_ms(inicio)
 
     await log_auditoria(
@@ -154,7 +146,7 @@ async def obtener_permiso(
     )
 
 
-@router.put("/{permiso_id}", response_model=dict)
+@router.put("/{permiso_id}", response_model=RespuestaEstandar)
 async def actualizar_permiso_endpoint(
     permiso_id: int,
     permiso_data: PermisoUpdate,
@@ -163,33 +155,32 @@ async def actualizar_permiso_endpoint(
     db: Session = Depends(get_db),
     inicio: float = Depends(dep_inicio_tiempo),
 ):
-    await dep_verificar_permiso("PERMISO_UPDATE", usuario, request_id)
+    await dep_verificar_permiso("PERM_UPDATE", usuario, request_id)
 
-    try:
-        permiso = actualizar_permiso(db, permiso_id, permiso_data)
-        duracion = calcular_duracion_ms(inicio)
+    # Buscar objeto primero
+    permiso = obtener_permiso_por_id(db, permiso_id)
+    permiso_actualizado = actualizar_permiso(db, permiso, permiso_data)
+    duracion = calcular_duracion_ms(inicio)
 
-        await log_auditoria(
-            db=db,
-            usuario_id=usuario.get("usuario_id"),
-            accion="ACTUALIZAR_PERMISO",
-            recurso=f"permiso:{permiso_id}",
-            detalles=f"Permiso '{permiso.nombre}' actualizado",
-            request_id=request_id,
-            duracion_ms=duracion,
-        )
+    await log_auditoria(
+        db=db,
+        usuario_id=usuario.get("usuario_id"),
+        accion="ACTUALIZAR_PERMISO",
+        recurso=f"permiso:{permiso_id}",
+        detalles=f"Permiso '{permiso_actualizado.nombre}' actualizado",
+        request_id=request_id,
+        duracion_ms=duracion,
+    )
 
-        return build_response(
-            request_id=request_id,
-            success=True,
-            message="Permiso actualizado exitosamente",
-            data=PermisoResponse.from_orm(permiso),
-        )
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+    return build_response(
+        request_id=request_id,
+        success=True,
+        message="Permiso actualizado exitosamente",
+        data=PermisoResponse.from_orm(permiso_actualizado),
+    )
 
 
-@router.delete("/{permiso_id}", response_model=dict)
+@router.delete("/{permiso_id}", response_model=RespuestaEstandar)
 async def eliminar_permiso_endpoint(
     permiso_id: int,
     request_id: str = Depends(dep_request_id),
@@ -197,27 +188,26 @@ async def eliminar_permiso_endpoint(
     db: Session = Depends(get_db),
     inicio: float = Depends(dep_inicio_tiempo),
 ):
-    await dep_verificar_permiso("PERMISO_DELETE", usuario, request_id)
+    await dep_verificar_permiso("PERM_DELETE", usuario, request_id)
 
-    try:
-        permiso = eliminar_permiso(db, permiso_id)
-        duracion = calcular_duracion_ms(inicio)
+    # Buscar objeto primero
+    permiso = obtener_permiso_por_id(db, permiso_id)
+    eliminar_permiso(db, permiso)
+    duracion = calcular_duracion_ms(inicio)
 
-        await log_auditoria(
-            db=db,
-            usuario_id=usuario.get("usuario_id"),
-            accion="ELIMINAR_PERMISO",
-            recurso=f"permiso:{permiso_id}",
-            detalles=f"Permiso '{permiso.nombre}' eliminado",
-            request_id=request_id,
-            duracion_ms=duracion,
-        )
+    await log_auditoria(
+        db=db,
+        usuario_id=usuario.get("usuario_id"),
+        accion="ELIMINAR_PERMISO",
+        recurso=f"permiso:{permiso_id}",
+        detalles=f"Permiso '{permiso.nombre}' eliminado",
+        request_id=request_id,
+        duracion_ms=duracion,
+    )
 
-        return build_response(
-            request_id=request_id,
-            success=True,
-            message="Permiso eliminado exitosamente",
-            data=PermisoResponse.from_orm(permiso),
-        )
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+    return build_response(
+        request_id=request_id,
+        success=True,
+        message="Permiso eliminado exitosamente",
+        data=None,
+    )

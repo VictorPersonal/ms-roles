@@ -23,7 +23,7 @@ from app.core.audit import log_auditoria
 router = APIRouter(prefix="/asignaciones/rol-permiso", tags=["asignaciones-rol-permiso"])
 
 
-@router.post("/", response_model=dict)
+@router.post("/")
 async def asignar_permiso_a_rol_endpoint(
     asignacion_data: AsignacionRolPermisoCreate,
     request_id: str = Depends(dep_request_id),
@@ -31,7 +31,7 @@ async def asignar_permiso_a_rol_endpoint(
     db: Session = Depends(get_db),
     inicio: float = Depends(dep_inicio_tiempo),
 ):
-    await dep_verificar_permiso("ASIGNACION_CREATE", usuario, request_id)
+    await dep_verificar_permiso("ROL_ASSIGN_PERM", usuario, request_id)
 
     try:
         asignacion = asignar_permiso_a_rol(db, asignacion_data.rol_id, asignacion_data.permiso_id, usuario.get("usuario_id"))
@@ -57,7 +57,7 @@ async def asignar_permiso_a_rol_endpoint(
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@router.delete("/", response_model=dict)
+@router.delete("/")
 async def remover_permiso_de_rol_endpoint(
     rol_id: int,
     permiso_id: int,
@@ -66,7 +66,7 @@ async def remover_permiso_de_rol_endpoint(
     db: Session = Depends(get_db),
     inicio: float = Depends(dep_inicio_tiempo),
 ):
-    await dep_verificar_permiso("ASIGNACION_DELETE", usuario, request_id)
+    await dep_verificar_permiso("ROL_ASSIGN_PERM", usuario, request_id)
 
     try:
         asignacion = remover_permiso_de_rol(db, rol_id, permiso_id)
@@ -92,7 +92,7 @@ async def remover_permiso_de_rol_endpoint(
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@router.get("/rol/{rol_id}", response_model=dict)
+@router.get("/rol/{rol_id}")
 async def obtener_permisos_de_rol_endpoint(
     rol_id: int,
     request_id: str = Depends(dep_request_id),
@@ -100,7 +100,7 @@ async def obtener_permisos_de_rol_endpoint(
     db: Session = Depends(get_db),
     inicio: float = Depends(dep_inicio_tiempo),
 ):
-    await dep_verificar_permiso("ASIGNACION_READ", usuario, request_id)
+    await dep_verificar_permiso("ROL_PERM_READ", usuario, request_id)
 
     permisos = obtener_permisos_de_rol(db, rol_id)
     duracion = calcular_duracion_ms(inicio)
@@ -123,7 +123,7 @@ async def obtener_permisos_de_rol_endpoint(
     )
 
 
-@router.get("/permiso/{permiso_id}", response_model=dict)
+@router.get("/permiso/{permiso_id}")
 async def obtener_roles_de_permiso_endpoint(
     permiso_id: int,
     request_id: str = Depends(dep_request_id),
@@ -131,7 +131,7 @@ async def obtener_roles_de_permiso_endpoint(
     db: Session = Depends(get_db),
     inicio: float = Depends(dep_inicio_tiempo),
 ):
-    await dep_verificar_permiso("ASIGNACION_READ", usuario, request_id)
+    await dep_verificar_permiso("ROL_PERM_READ", usuario, request_id)
 
     roles = obtener_roles_de_permiso(db, permiso_id)
     duracion = calcular_duracion_ms(inicio)
